@@ -41,3 +41,41 @@ def me(current_user=Depends(get_current_user)):
 @router.post("/managers", response_model=ManagerOut)
 def add_manager(data: ManagerCreate, db: Session = Depends(get_db), _=Depends(require_admin)):
     return crud.create_manager(db, data)
+
+
+from pydantic import BaseModel
+from typing import Optional
+
+class UpdateProfileRequest(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+@router.put("/update-manager")
+def update_manager_profile(data: UpdateProfileRequest, db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    if data.name: current_user.name = data.name
+    if data.phone: current_user.phone = data.phone
+    db.commit()
+    db.refresh(current_user)
+    return {"message": "Profile updated", "name": current_user.name}
+
+@router.put("/update-borrower")
+def update_borrower_profile(data: UpdateProfileRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    if data.name: current_user.borrower_name = data.name
+    if data.phone: current_user.phone = data.phone
+    db.commit()
+    db.refresh(current_user)
+    return {"message": "Profile updated"}
+
+@router.put("/change-password")
+def change_password(data: ChangePasswordRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    from auth import verify_password, hash_password
+    from fastapi import HTTPException
+    if not verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    current_user.hashed_password = hash_password(data.new_password)
+    db.commit()
+    return {"message": "Password changed successfully"}
